@@ -1,0 +1,156 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   BASE RESETS & GLOBAL STYLES
+   ============================================================ */
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    /* Prevent font size inflation on mobile Safari */
+    -webkit-text-size-adjust: 100%;
+    /* Smooth scrolling for anchor links */
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-surface-subtle text-slate-800 antialiased;
+    font-family: 'Geist', system-ui, sans-serif;
+    /* min-h-screen ensures footer always at bottom on short pages */
+    min-height: 100vh;
+  }
+
+  /* Better focus rings — visible but not ugly */
+  :focus-visible {
+    @apply outline-none ring-2 ring-brand-500 ring-offset-2;
+  }
+
+  /* Remove default button styles — we apply our own everywhere */
+  button {
+    cursor: pointer;
+  }
+
+  /* Smooth number transitions in balance displays */
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+    font-family: 'Geist Mono', monospace;
+  }
+}
+
+/* ============================================================
+   COMPONENT CLASSES — reusable patterns via @apply
+   WHY: These keep JSX clean for patterns used 10+ times.
+   Don't overuse — only for truly repeated multi-class combos.
+   ============================================================ */
+@layer components {
+  .card {
+    @apply bg-white rounded-card shadow-card border border-slate-100;
+  }
+
+  .card-hover {
+    @apply card transition-shadow duration-200 hover:shadow-card-hover;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 
+           px-4 py-2.5 rounded-btn
+           bg-brand-500 text-white font-medium text-sm
+           hover:bg-brand-600 active:bg-brand-700
+           transition-colors duration-150
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2
+           px-4 py-2.5 rounded-btn
+           bg-white text-slate-700 font-medium text-sm
+           border border-slate-200
+           hover:bg-slate-50 active:bg-slate-100
+           transition-colors duration-150
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2
+           px-3 py-2 rounded-btn
+           text-slate-600 font-medium text-sm
+           hover:bg-slate-100 active:bg-slate-200
+           transition-colors duration-150;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2
+           px-4 py-2.5 rounded-btn
+           bg-red-500 text-white font-medium text-sm
+           hover:bg-red-600 active:bg-red-700
+           transition-colors duration-150
+           disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  /* Form input — consistent across all forms */
+  .input {
+    @apply w-full px-3 py-2.5 rounded-btn
+           bg-white border border-slate-200 text-slate-800
+           text-sm placeholder:text-slate-400
+           focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent
+           disabled:bg-slate-50 disabled:text-slate-400
+           transition-shadow duration-150;
+  }
+
+  .input-error {
+    @apply border-red-400 focus:ring-red-400;
+  }
+
+  .label {
+    @apply block text-sm font-medium text-slate-700 mb-1.5;
+  }
+
+  .error-msg {
+    @apply text-xs text-red-500 mt-1.5;
+  }
+
+  /* Badge variants */
+  .badge {
+    @apply inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium;
+  }
+
+  .badge-green  { @apply badge bg-emerald-100 text-emerald-700; }
+  .badge-red    { @apply badge bg-red-100 text-red-700; }
+  .badge-blue   { @apply badge bg-brand-100 text-brand-700; }
+  .badge-slate  { @apply badge bg-slate-100 text-slate-600; }
+
+  /* Amount display — always monospaced for alignment */
+  .amount {
+    @apply tabular-nums font-medium;
+  }
+  .amount-positive { @apply amount text-emerald-600; }
+  .amount-negative { @apply amount text-red-500; }
+
+  /* Page section padding — consistent across all pages */
+  .page-container {
+    @apply max-w-2xl mx-auto px-4 py-6;
+  }
+
+  /* Loading skeleton pulse */
+  .skeleton {
+    @apply bg-slate-200 animate-pulse rounded;
+  }
+}
+
+/* ============================================================
+   UTILITY OVERRIDES
+   ============================================================ */
+@layer utilities {
+  /* Safe area padding for notched phones (iPhone X+) */
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Hide scrollbar but keep scrollability */
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+}
