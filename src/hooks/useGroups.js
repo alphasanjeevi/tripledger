@@ -120,12 +120,6 @@ export function useCreateGroup() {
 
   return useMutation({
     mutationFn: async ({ name, description, base_currency, start_date, end_date }) => {
-        // TEMPORARY DEBUG — remove after fixing
-        const { data: { user: debugUser } } = await supabase.auth.getUser()
-        console.log('Current user:', debugUser?.id)
-        const { data: sessionData } = await supabase.auth.getSession()
-        console.log('Session token:', sessionData?.session?.access_token?.slice(0, 20))
-      // Step 1: Create the group
       const { data: group, error: groupError } = await supabase
         .from(TABLES.GROUPS)
         .insert({

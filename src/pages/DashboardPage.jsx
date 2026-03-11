@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Plus, LogOut, MapPin, RefreshCw } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -33,23 +33,6 @@ export function DashboardPage() {
   const [showCreateModal, setShowCreateModal] = useState(false)
 
   const { data: groups, isLoading, isError, refetch } = useGroups()
-
-  useEffect(() => {
-    async function debug() {
-      const { data: { session } } = await supabase.auth.getSession()
-      console.log('Token:', session?.access_token?.slice(0, 30))
-      
-      const res = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/groups?select=*`, {
-        headers: {
-          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
-          'Authorization': `Bearer ${session?.access_token}`,
-        }
-      })
-      console.log('Raw fetch status:', res.status)
-      console.log('Raw fetch result:', await res.json())
-    }
-    debug()
-  }, [])
 
   async function handleSignOut() {
     const { error } = await signOut()

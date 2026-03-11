@@ -3,9 +3,6 @@ import { createClient } from '@supabase/supabase-js'
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
 
-console.log('Using URL:', supabaseUrl)
-console.log('Key starts with:', supabaseAnonKey?.slice(0, 15))
-
 // WHY check at startup: If env vars are missing, every Supabase call will fail
 // with a cryptic error. Better to catch it here and surface a clear message.
 if (!supabaseUrl || !supabaseAnonKey) {
