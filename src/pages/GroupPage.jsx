@@ -1,24 +1,18 @@
+import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, MapPin, Users, Copy, Settings, Loader2 } from 'lucide-react'
+import { ArrowLeft, Plus, Users, MapPin, Settings } from 'lucide-react'
+
 import { useGroup, useGroupMembers } from '@/hooks/useGroups'
+import { useExpenses } from '@/hooks/useExpenses'
 import { useAuth } from '@/store/authStore'
 import { Avatar } from '@/components/ui/Avatar'
 import { InviteLinkBox } from '@/components/groups/InviteLinkBox'
-import { formatDate, cn } from '@/lib/utils'
+import { AddExpenseModal } from '@/components/expenses/AddExpenseModal'
+import { ExpenseCard } from '@/components/expenses/ExpenseCard'
+import { formatDate, formatCurrency, cn } from '@/lib/utils'
 
-// Loading skeleton
-function GroupPageSkeleton() {
-  return (
-    <div className="max-w-2xl mx-auto px-4 py-6 space-y-4">
-      <div className="skeleton h-6 w-48 rounded" />
-      <div className="skeleton h-4 w-32 rounded" />
-      <div className="card p-4 space-y-3">
-        <div className="skeleton h-4 w-24 rounded" />
-        <div className="skeleton h-4 w-full rounded" />
-        <div className="skeleton h-4 w-3/4 rounded" />
-      </div>
-    </div>
-  )
+function Skeleton({ className }) {
+  return <div className={cn('skeleton rounded', className)} />
 }
 
 export function GroupPage() {
@@ -28,20 +22,36 @@ export function GroupPage() {
 
   const { data: group, isLoading: groupLoading } = useGroup(groupId)
   const { data: members, isLoading: membersLoading } = useGroupMembers(groupId)
+  const { data: expenses, isLoading: expensesLoading } = useExpenses(groupId)
+
+  const [showAddExpense, setShowAddExpense] = useState(false)
+  const [showMembers, setShowMembers] = useState(false)
 
   const isLoading = groupLoading || membersLoading
-
-  // Find current user's role in this group
   const myMembership = members?.find((m) => m.profiles.id === user?.id)
   const isAdmin = myMembership?.role === 'admin'
+
+  // Flatten members for expense form
+  const memberProfiles = members?.map((m) => m.profiles) ?? []
+
+  // Expense totals
+  const totalSpent = expenses?.reduce((sum, e) => sum + parseFloat(e.amount_in_base), 0) ?? 0
+  const myExpenses = expenses?.filter((e) => e.expense_splits?.some((s) => s.user_id === user?.id)) ?? []
+  const myTotal = myExpenses.reduce((sum, e) => {
+    const mySplit = e.expense_splits?.find((s) => s.user_id === user?.id)
+    return sum + (mySplit ? parseFloat(mySplit.amount) : 0)
+  }, 0)
 
   if (isLoading) {
     return (
       <div className="min-h-screen bg-surface-subtle">
         <header className="bg-white border-b border-slate-100 h-14 flex items-center px-4">
-          <div className="skeleton h-4 w-24 rounded" />
+          <Skeleton className="h-4 w-24" />
         </header>
-        <GroupPageSkeleton />
+        <div className="max-w-2xl mx-auto px-4 py-6 space-y-3">
+          <Skeleton className="h-32 w-full rounded-card" />
+          <Skeleton className="h-48 w-full rounded-card" />
+        </div>
       </div>
     )
   }
@@ -58,7 +68,7 @@ export function GroupPage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-subtle">
+    <div className="min-h-screen bg-surface-subtle pb-24">
       {/* Nav */}
       <header className="bg-white border-b border-slate-100 sticky top-0 z-10">
         <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
@@ -66,101 +76,165 @@ export function GroupPage() {
             <ArrowLeft size={16} />
             <span className="text-sm">Trips</span>
           </button>
-          {isAdmin && (
-            <button className="btn-ghost px-2 text-slate-400">
-              <Settings size={15} />
-            </button>
-          )}
+          <h1 className="text-sm font-semibold text-slate-800 truncate max-w-[160px]">
+            {group.name}
+          </h1>
+          <button
+            onClick={() => setShowMembers((v) => !v)}
+            className="btn-ghost px-2 gap-1.5 text-slate-500"
+          >
+            <Users size={15} />
+            <span className="text-xs">{members?.length}</span>
+          </button>
         </div>
       </header>
 
-      <main className="max-w-2xl mx-auto px-4 py-6 space-y-4">
+      <main className="max-w-2xl mx-auto px-4 py-4 space-y-3">
 
-        {/* Group header card */}
-        <div className="card p-5">
-          <div className="flex items-start gap-3 mb-4">
-            <div className="w-12 h-12 bg-brand-50 rounded-2xl flex items-center justify-center flex-shrink-0">
-              <MapPin size={22} className="text-brand-500" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h1 className="font-bold text-slate-900 text-lg leading-tight">{group.name}</h1>
-              {group.description && (
-                <p className="text-slate-500 text-sm mt-0.5">{group.description}</p>
-              )}
-              <div className="flex items-center gap-2 mt-2 flex-wrap">
-                <span className="text-xs font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded font-mono">
-                  {group.base_currency}
-                </span>
-                <span className={cn(
-                  'badge',
-                  group.status === 'settled' ? 'badge-green' : 'badge-blue'
-                )}>
-                  {group.status === 'settled' ? 'Settled' : 'Active'}
-                </span>
-                {isAdmin && <span className="badge-slate">Admin</span>}
-              </div>
-            </div>
+        {/* Summary cards */}
+        <div className="grid grid-cols-2 gap-2">
+          <div className="card p-4">
+            <p className="text-xs text-slate-400 mb-1">Total spent</p>
+            <p className="text-lg font-bold text-slate-900 tabular-nums">
+              {formatCurrency(totalSpent, group.base_currency)}
+            </p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {expenses?.length ?? 0} expense{expenses?.length !== 1 ? 's' : ''}
+            </p>
           </div>
-
-          {/* Trip dates */}
-          {(group.start_date || group.end_date) && (
-            <div className="text-xs text-slate-400 mb-4">
-              📅 {group.start_date && formatDate(group.start_date)}
-              {group.start_date && group.end_date && ' — '}
-              {group.end_date && formatDate(group.end_date)}
-            </div>
-          )}
-
-          {/* Invite link */}
-          {isAdmin && group.status === 'active' && (
-            <InviteLinkBox inviteToken={group.invite_token} />
-          )}
+          <div className="card p-4">
+            <p className="text-xs text-slate-400 mb-1">Your share</p>
+            <p className="text-lg font-bold text-brand-600 tabular-nums">
+              {formatCurrency(myTotal, group.base_currency)}
+            </p>
+            <p className="text-xs text-slate-400 mt-0.5">
+              across {myExpenses.length} expense{myExpenses.length !== 1 ? 's' : ''}
+            </p>
+          </div>
         </div>
 
-        {/* Members card */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold text-slate-800 text-sm flex items-center gap-1.5">
-              <Users size={14} className="text-slate-400" />
-              Members ({members?.length ?? 0})
-            </h2>
-          </div>
-          <div className="space-y-2">
-            {members?.map((member) => (
-              <div key={member.id} className="flex items-center gap-3">
-                <Avatar
-                  name={member.profiles.display_name}
-                  avatarUrl={member.profiles.avatar_url}
-                  size="sm"
-                />
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-700 truncate">
+        {/* Members panel — collapsible */}
+        {showMembers && (
+          <div className="card p-4 animate-fade-in">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-semibold text-slate-700">Members</h2>
+              {isAdmin && group.status === 'active' && (
+                <span className="text-xs text-slate-400">Share invite to add more</span>
+              )}
+            </div>
+            <div className="space-y-2 mb-3">
+              {members?.map((member) => (
+                <div key={member.id} className="flex items-center gap-2.5">
+                  <Avatar
+                    name={member.profiles.display_name}
+                    avatarUrl={member.profiles.avatar_url}
+                    size="sm"
+                  />
+                  <span className="flex-1 text-sm text-slate-700">
                     {member.profiles.display_name}
                     {member.profiles.id === user?.id && (
-                      <span className="text-slate-400 font-normal"> (you)</span>
+                      <span className="text-slate-400"> (you)</span>
                     )}
-                  </p>
+                  </span>
+                  {member.role === 'admin' && (
+                    <span className="badge-blue text-[10px]">Admin</span>
+                  )}
                 </div>
-                {member.role === 'admin' && (
-                  <span className="badge-blue text-[10px]">Admin</span>
-                )}
-              </div>
-            ))}
+              ))}
+            </div>
+            {isAdmin && group.status === 'active' && (
+              <InviteLinkBox inviteToken={group.invite_token} />
+            )}
           </div>
-        </div>
+        )}
 
-        {/* Expenses section — coming next */}
-        <div className="card p-5">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="font-semibold text-slate-800 text-sm">Expenses</h2>
+        {/* Expenses section */}
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <h2 className="text-sm font-semibold text-slate-700">Expenses</h2>
+            {group.status === 'active' && (
+              <button
+                onClick={() => setShowAddExpense(true)}
+                className="btn-primary py-1.5 text-xs"
+              >
+                <Plus size={13} /> Add
+              </button>
+            )}
           </div>
-          <div className="text-center py-8">
-            <p className="text-slate-400 text-sm">No expenses yet</p>
-            <p className="text-slate-300 text-xs mt-1">Expense entry coming next</p>
-          </div>
-        </div>
 
+          {/* Loading */}
+          {expensesLoading && (
+            <div className="space-y-2">
+              {[1,2,3].map((i) => (
+                <div key={i} className="card p-3.5 flex items-center gap-3">
+                  <Skeleton className="w-9 h-9 rounded-xl" />
+                  <div className="flex-1 space-y-1.5">
+                    <Skeleton className="h-3.5 w-2/3" />
+                    <Skeleton className="h-3 w-1/3" />
+                  </div>
+                  <Skeleton className="h-4 w-16" />
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Empty state */}
+          {!expensesLoading && expenses?.length === 0 && (
+            <div className="card p-8 text-center">
+              <div className="text-3xl mb-2">🧾</div>
+              <p className="text-sm font-medium text-slate-700 mb-1">No expenses yet</p>
+              <p className="text-xs text-slate-400 mb-4">
+                Add the first expense for this trip
+              </p>
+              {group.status === 'active' && (
+                <button
+                  onClick={() => setShowAddExpense(true)}
+                  className="btn-primary text-sm"
+                >
+                  <Plus size={14} /> Add first expense
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Expense list */}
+          {!expensesLoading && expenses?.length > 0 && (
+            <div className="space-y-2">
+              {expenses.map((expense) => (
+                <ExpenseCard
+                  key={expense.id}
+                  expense={expense}
+                  baseCurrency={group.base_currency}
+                  isAdmin={isAdmin}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </main>
+
+      {/* Floating add button — mobile */}
+      {group.status === 'active' && !showAddExpense && (
+        <div className="fixed bottom-6 right-4 sm:hidden">
+          <button
+            onClick={() => setShowAddExpense(true)}
+            className="w-14 h-14 bg-brand-500 hover:bg-brand-600 text-white rounded-full shadow-lg flex items-center justify-center transition-all active:scale-95"
+          >
+            <Plus size={24} />
+          </button>
+        </div>
+      )}
+
+      {/* Add expense modal */}
+      {memberProfiles.length > 0 && (
+        <AddExpenseModal
+          open={showAddExpense}
+          onClose={() => setShowAddExpense(false)}
+          groupId={groupId}
+          members={memberProfiles}
+          baseCurrency={group.base_currency}
+        />
+      )}
     </div>
   )
 }

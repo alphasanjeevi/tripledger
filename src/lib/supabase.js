@@ -41,6 +41,7 @@ export const TABLES = {
   EXPENSE_SPLITS: 'expense_splits',
   SETTLEMENTS: 'settlements',
   CURRENCY_RATES: 'currency_rates',
+  CATEGORIES: 'categories',
 }
 
 export const STORAGE = {
