@@ -6,6 +6,7 @@ import { useGroup, useGroupMembers } from '@/hooks/useGroups'
 import { useExpenses } from '@/hooks/useExpenses'
 import { useSettlements } from '@/hooks/useSettlements'
 import { useChartData } from '@/hooks/useChartData'
+import { useGroupRealtime } from '@/hooks/useRealtime'
 import { useAuth } from '@/store/authStore'
 import { Avatar } from '@/components/ui/Avatar'
 import { InviteLinkBox } from '@/components/groups/InviteLinkBox'
@@ -13,6 +14,7 @@ import { AddExpenseModal } from '@/components/expenses/AddExpenseModal'
 import { ExpenseCard } from '@/components/expenses/ExpenseCard'
 import { SettlementScreen } from '@/components/settlements/SettlementScreen'
 import { ChartsPanel } from '@/components/charts/ChartsPanel'
+import { OnlinePresence } from '@/components/ui/OnlinePresence'
 import { exportToPDF, exportToExcel } from '@/lib/exportEngine'
 import { formatCurrency, cn } from '@/lib/utils'
 import toast from 'react-hot-toast'
@@ -38,6 +40,9 @@ export function GroupPage() {
   const { data: settlements                              } = useSettlements(groupId)
 
   const chartData = useChartData(expenses ?? [], members ?? [], group?.base_currency)
+
+  // Phase 3: Realtime subscriptions + presence
+  const { onlineUsers } = useGroupRealtime(groupId)
 
   const [activeTab,      setActiveTab]      = useState('expenses')
   const [showAddExpense, setShowAddExpense] = useState(false)
@@ -120,7 +125,9 @@ export function GroupPage() {
             {group.name}
           </h1>
 
-          <div className="flex items-center gap-1 flex-shrink-0">
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {/* Online presence indicator */}
+            <OnlinePresence onlineUsers={onlineUsers} />
             {/* Export menu */}
             {expenses?.length > 0 && (
               <div className="relative group">

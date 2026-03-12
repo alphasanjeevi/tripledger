@@ -2,13 +2,15 @@ import { useState, useEffect, useRef } from 'react'
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { X, Loader2, ChevronDown, ChevronUp } from 'lucide-react'
+import { X, Loader2, ChevronDown, ChevronUp, ArrowRight } from 'lucide-react'
 import { useCreateExpense, calculateSplits } from '@/hooks/useExpenses'
 import { useAuth } from '@/store/authStore'
 import { CategoryPicker } from './CategoryPicker'
 import { SplitSelector } from './SplitSelector'
+import { CurrencyPicker } from './CurrencyPicker'
 import { Avatar } from '@/components/ui/Avatar'
 import { cn, formatCurrency, roundMoney } from '@/lib/utils'
+import { convertAmount } from '@/lib/currency'
 
 const schema = z.object({
   description: z.string().min(1, 'Description is required').max(100),
@@ -20,8 +22,6 @@ const schema = z.object({
   expense_date: z.string().min(1, 'Date is required'),
   notes: z.string().max(300).optional(),
 })
-
-const CURRENCIES = ['INR','USD','EUR','GBP','JPY','AUD','CAD','SGD','AED','THB']
 
 export function AddExpenseModal({ open, onClose, groupId, members, baseCurrency }) {
   const { user } = useAuth()
@@ -37,6 +37,11 @@ export function AddExpenseModal({ open, onClose, groupId, members, baseCurrency 
   const [treatedBy, setTreatedBy] = useState(user?.id)
   const [showSplit, setShowSplit] = useState(true)
   const [splitError, setSplitError] = useState('')
+
+  // Multi-currency: track live conversion preview
+  const [convertedPreview, setConvertedPreview] = useState(null)  // { amount, rate }
+  const [converting, setConverting]             = useState(false)
+  const conversionTimer                          = useRef(null)
 
   const {
     register,
@@ -87,6 +92,27 @@ export function AddExpenseModal({ open, onClose, groupId, members, baseCurrency 
     if (e.target === overlayRef.current) onClose()
   }
 
+  // Live conversion preview: debounce 600ms to avoid API hammering
+  useEffect(() => {
+    clearTimeout(conversionTimer.current)
+    setConvertedPreview(null)
+
+    if (!watchedAmount || !watchedCurrency || watchedCurrency === baseCurrency) return
+
+    setConverting(true)
+    conversionTimer.current = setTimeout(async () => {
+      try {
+        const result = await convertAmount(watchedAmount, watchedCurrency, baseCurrency)
+        setConvertedPreview(result)
+      } catch {
+        // silently fail preview — conversion still happens on submit
+      }
+      setConverting(false)
+    }, 600)
+
+    return () => clearTimeout(conversionTimer.current)
+  }, [watchedAmount, watchedCurrency, baseCurrency])
+
   function validateSplits(amount) {
     if (splitType === 'exact') {
       const sum = selectedMembers.reduce((acc, id) => acc + (exactAmounts[id] || 0), 0)
@@ -120,6 +146,21 @@ export function AddExpenseModal({ open, onClose, groupId, members, baseCurrency 
     }
     setSplitError('')
 
+    // Convert to base currency if needed
+    let amountInBase = amount
+    let exchangeRate = 1.0
+    if (values.currency !== baseCurrency) {
+      try {
+        const result = await convertAmount(amount, values.currency, baseCurrency)
+        amountInBase = result.convertedAmount
+        exchangeRate = result.rate
+      } catch {
+        // Fall back to 1:1 if conversion fails — expense still saves
+        amountInBase = amount
+        exchangeRate = 1.0
+      }
+    }
+
     // Calculate split rows
     const splitMembers = members.filter((m) => selectedMembers.includes(m.id))
     const splits = calculateSplits({
@@ -136,6 +177,8 @@ export function AddExpenseModal({ open, onClose, groupId, members, baseCurrency 
         description: values.description,
         amount,
         currency: values.currency,
+        amount_in_base: amountInBase,
+        exchange_rate: exchangeRate,
         category_id: categoryId || null,
         split_type: splitType,
         paid_by: values.paid_by,
@@ -202,16 +245,40 @@ export function AddExpenseModal({ open, onClose, groupId, members, baseCurrency 
                     {...register('amount')}
                   />
                 </div>
-                <select
-                  className="input w-24 font-mono font-medium"
-                  {...register('currency')}
-                >
-                  {CURRENCIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
+                <Controller
+                  name="currency"
+                  control={control}
+                  render={({ field }) => (
+                    <CurrencyPicker
+                      value={field.value}
+                      onChange={field.onChange}
+                    />
+                  )}
+                />
               </div>
               {errors.amount && <p className="error-msg">{errors.amount.message}</p>}
+
+              {/* Live conversion preview */}
+              {watchedCurrency !== baseCurrency && watchedAmount > 0 && (
+                <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500">
+                  {converting ? (
+                    <><Loader2 size={11} className="animate-spin" /> Fetching rate…</>
+                  ) : convertedPreview ? (
+                    <>
+                      <span className="font-mono font-medium text-slate-600">
+                        {formatCurrency(watchedAmount, watchedCurrency)}
+                      </span>
+                      <ArrowRight size={11} className="text-slate-300" />
+                      <span className="font-mono font-semibold text-brand-600">
+                        {formatCurrency(convertedPreview.convertedAmount, baseCurrency)}
+                      </span>
+                      <span className="text-slate-400">
+                        (1 {watchedCurrency} = {convertedPreview.rate.toFixed(4)} {baseCurrency})
+                      </span>
+                    </>
+                  ) : null}
+                </div>
+              )}
             </div>
 
             {/* Paid by */}

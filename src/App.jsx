@@ -6,6 +6,7 @@ import { Toaster } from 'react-hot-toast'
 import { AuthProvider } from '@/store/authStore'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
 import { PublicRoute } from '@/components/auth/PublicRoute'
+import { InstallPrompt } from '@/components/ui/InstallPrompt'
 
 // Pages
 import { LoginPage } from '@/pages/LoginPage'
@@ -80,6 +81,9 @@ export default function App() {
             },
           }}
         />
+
+        {/* PWA install prompt — shows on mobile when app is installable */}
+        <InstallPrompt />
       </AuthProvider>
 
       {/* Only renders in development — shows query cache state */}
