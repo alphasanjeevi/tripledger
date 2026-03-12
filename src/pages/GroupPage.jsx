@@ -1,19 +1,25 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ArrowLeft, Plus, Users, Receipt, ArrowLeftRight } from 'lucide-react'
+import { ArrowLeft, Plus, Users, Receipt, ArrowLeftRight, BarChart2, Download, Loader2 } from 'lucide-react'
 
 import { useGroup, useGroupMembers } from '@/hooks/useGroups'
 import { useExpenses } from '@/hooks/useExpenses'
+import { useSettlements } from '@/hooks/useSettlements'
+import { useChartData } from '@/hooks/useChartData'
 import { useAuth } from '@/store/authStore'
 import { Avatar } from '@/components/ui/Avatar'
 import { InviteLinkBox } from '@/components/groups/InviteLinkBox'
 import { AddExpenseModal } from '@/components/expenses/AddExpenseModal'
 import { ExpenseCard } from '@/components/expenses/ExpenseCard'
 import { SettlementScreen } from '@/components/settlements/SettlementScreen'
+import { ChartsPanel } from '@/components/charts/ChartsPanel'
+import { exportToPDF, exportToExcel } from '@/lib/exportEngine'
 import { formatCurrency, cn } from '@/lib/utils'
+import toast from 'react-hot-toast'
 
 const TABS = [
-  { id: 'expenses', label: 'Expenses', icon: Receipt },
+  { id: 'expenses', label: 'Expenses',  icon: Receipt },
+  { id: 'charts',   label: 'Charts',    icon: BarChart2 },
   { id: 'settle',   label: 'Settle up', icon: ArrowLeftRight },
 ]
 
@@ -23,29 +29,56 @@ function Skeleton({ className }) {
 
 export function GroupPage() {
   const { groupId } = useParams()
-  const navigate = useNavigate()
-  const { user } = useAuth()
+  const navigate    = useNavigate()
+  const { user }    = useAuth()
 
-  const { data: group,    isLoading: groupLoading   } = useGroup(groupId)
-  const { data: members,  isLoading: membersLoading } = useGroupMembers(groupId)
-  const { data: expenses, isLoading: expensesLoading } = useExpenses(groupId)
+  const { data: group,       isLoading: groupLoading    } = useGroup(groupId)
+  const { data: members,     isLoading: membersLoading  } = useGroupMembers(groupId)
+  const { data: expenses,    isLoading: expensesLoading } = useExpenses(groupId)
+  const { data: settlements                              } = useSettlements(groupId)
 
-  const [activeTab, setActiveTab]       = useState('expenses')
+  const chartData = useChartData(expenses ?? [], members ?? [], group?.base_currency)
+
+  const [activeTab,      setActiveTab]      = useState('expenses')
   const [showAddExpense, setShowAddExpense] = useState(false)
-  const [showMembers, setShowMembers]   = useState(false)
+  const [showMembers,    setShowMembers]    = useState(false)
+  const [exporting,      setExporting]      = useState(null) // 'pdf' | 'excel' | null
 
   const isLoading      = groupLoading || membersLoading
   const myMembership   = members?.find((m) => m.profiles.id === user?.id)
   const isAdmin        = myMembership?.role === 'admin'
   const memberProfiles = members?.map((m) => m.profiles) ?? []
 
-  // Summary stats
   const totalSpent = expenses?.reduce((sum, e) => sum + parseFloat(e.amount_in_base), 0) ?? 0
   const myTotal    = expenses?.reduce((sum, e) => {
     const split = e.expense_splits?.find((s) => s.user_id === user?.id)
     return sum + (split ? parseFloat(split.amount) : 0)
   }, 0) ?? 0
 
+  // ── Export handlers ──────────────────────────────────────────────────────────
+  async function handleExportPDF() {
+    if (!expenses?.length) return toast.error('No expenses to export')
+    setExporting('pdf')
+    try {
+      await exportToPDF({ group, members, expenses, settlements: settlements ?? [], chartData })
+    } catch (e) {
+      toast.error('Export failed — ' + e.message)
+    }
+    setExporting(null)
+  }
+
+  function handleExportExcel() {
+    if (!expenses?.length) return toast.error('No expenses to export')
+    setExporting('excel')
+    try {
+      exportToExcel({ group, members, expenses, settlements: settlements ?? [], chartData })
+    } catch (e) {
+      toast.error('Export failed — ' + e.message)
+    }
+    setExporting(null)
+  }
+
+  // ── Loading state ────────────────────────────────────────────────────────────
   if (isLoading) {
     return (
       <div className="min-h-screen bg-surface-subtle">
@@ -77,21 +110,55 @@ export function GroupPage() {
 
       {/* ── Sticky header ── */}
       <header className="bg-white border-b border-slate-100 sticky top-0 z-10">
-        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
-          <button onClick={() => navigate('/dashboard')} className="btn-ghost px-2 -ml-2 gap-1.5">
+        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+          <button onClick={() => navigate('/dashboard')} className="btn-ghost px-2 -ml-2 gap-1.5 flex-shrink-0">
             <ArrowLeft size={15} />
-            <span className="text-sm">Trips</span>
+            <span className="text-sm hidden sm:inline">Trips</span>
           </button>
-          <h1 className="text-sm font-semibold text-slate-800 truncate max-w-[160px]">
+
+          <h1 className="text-sm font-semibold text-slate-800 truncate flex-1 text-center">
             {group.name}
           </h1>
-          <button
-            onClick={() => setShowMembers((v) => !v)}
-            className="btn-ghost px-2 gap-1.5 text-slate-500"
-          >
-            <Users size={15} />
-            <span className="text-xs font-medium">{members?.length}</span>
-          </button>
+
+          <div className="flex items-center gap-1 flex-shrink-0">
+            {/* Export menu */}
+            {expenses?.length > 0 && (
+              <div className="relative group">
+                <button
+                  className="btn-ghost px-2 gap-1 text-slate-500"
+                  title="Export"
+                >
+                  {exporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+                </button>
+                {/* Dropdown */}
+                <div className="absolute right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden w-36 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-20">
+                  <button
+                    onClick={handleExportPDF}
+                    disabled={!!exporting}
+                    className="w-full px-3 py-2.5 text-xs text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                  >
+                    📄 Export PDF
+                  </button>
+                  <button
+                    onClick={handleExportExcel}
+                    disabled={!!exporting}
+                    className="w-full px-3 py-2.5 text-xs text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 border-t border-slate-100"
+                  >
+                    📊 Export Excel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Members toggle */}
+            <button
+              onClick={() => setShowMembers((v) => !v)}
+              className="btn-ghost px-2 gap-1.5 text-slate-500"
+            >
+              <Users size={15} />
+              <span className="text-xs font-medium">{members?.length}</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -116,13 +183,12 @@ export function GroupPage() {
             <p className="text-xs text-slate-400 mt-0.5">
               {group.status === 'settled'
                 ? <span className="text-emerald-500 font-medium">✓ Settled</span>
-                : 'your portion'
-              }
+                : 'your portion'}
             </p>
           </div>
         </div>
 
-        {/* ── Members panel (collapsible) ── */}
+        {/* ── Members panel ── */}
         {showMembers && (
           <div className="card p-4 animate-fade-in">
             <div className="flex items-center justify-between mb-3">
@@ -165,17 +231,18 @@ export function GroupPage() {
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
-                  'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-sm font-medium transition-all',
+                  'flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-medium transition-all',
                   activeTab === tab.id
                     ? 'bg-white shadow-sm text-slate-800'
                     : 'text-slate-500 hover:text-slate-700'
                 )}
               >
-                <Icon size={14} />
-                {tab.label}
-                {tab.id === 'expenses' && expenses?.length > 0 && (
+                <Icon size={13} />
+                <span className="hidden sm:inline">{tab.label}</span>
+                <span className="sm:hidden">{tab.label.split(' ')[0]}</span>
+                {tab.id === 'expenses' && (expenses?.length ?? 0) > 0 && (
                   <span className={cn(
-                    'text-[10px] font-semibold px-1.5 py-0.5 rounded-full',
+                    'text-[9px] font-bold px-1.5 py-0.5 rounded-full',
                     activeTab === 'expenses'
                       ? 'bg-brand-100 text-brand-600'
                       : 'bg-slate-200 text-slate-500'
@@ -194,10 +261,7 @@ export function GroupPage() {
             <div className="flex items-center justify-between mb-2">
               <h2 className="text-sm font-semibold text-slate-700">All expenses</h2>
               {group.status === 'active' && (
-                <button
-                  onClick={() => setShowAddExpense(true)}
-                  className="btn-primary py-1.5 text-xs"
-                >
+                <button onClick={() => setShowAddExpense(true)} className="btn-primary py-1.5 text-xs">
                   <Plus size={13} /> Add
                 </button>
               )}
@@ -222,14 +286,9 @@ export function GroupPage() {
               <div className="card p-8 text-center">
                 <div className="text-3xl mb-2">🧾</div>
                 <p className="text-sm font-semibold text-slate-700 mb-1">No expenses yet</p>
-                <p className="text-xs text-slate-400 mb-4">
-                  Add the first expense for this trip
-                </p>
+                <p className="text-xs text-slate-400 mb-4">Add the first expense for this trip</p>
                 {group.status === 'active' && (
-                  <button
-                    onClick={() => setShowAddExpense(true)}
-                    className="btn-primary text-sm"
-                  >
+                  <button onClick={() => setShowAddExpense(true)} className="btn-primary text-sm">
                     <Plus size={14} /> Add first expense
                   </button>
                 )}
@@ -251,6 +310,15 @@ export function GroupPage() {
           </div>
         )}
 
+        {/* ── CHARTS TAB ── */}
+        {activeTab === 'charts' && (
+          <ChartsPanel
+            expenses={expenses ?? []}
+            members={members ?? []}
+            baseCurrency={group.base_currency}
+          />
+        )}
+
         {/* ── SETTLE TAB ── */}
         {activeTab === 'settle' && members && expenses && (
           <SettlementScreen
@@ -262,7 +330,7 @@ export function GroupPage() {
 
       </main>
 
-      {/* ── Floating add button (mobile, expenses tab only) ── */}
+      {/* ── FAB (mobile, expenses tab) ── */}
       {activeTab === 'expenses' && group.status === 'active' && !showAddExpense && (
         <div className="fixed bottom-6 right-4 sm:hidden z-20">
           <button
